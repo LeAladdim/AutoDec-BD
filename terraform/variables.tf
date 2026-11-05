@@ -24,5 +24,5 @@ variable "plan" {
 variable "cloud_name" {
   description = "Nuvem/região. No plano gratuito a Aiven pode ignorar ou impor este valor."
   type        = string
-  default     = "google-europe-west3"
+  default     = "do-nyc"
 }

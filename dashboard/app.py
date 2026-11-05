@@ -34,7 +34,7 @@ def url_banco() -> str:
             st.error("DATABASE_URL não configurada. Veja o README (seção Deploy).")
             st.stop()
     if url.startswith("postgres://"):  # a Aiven entrega "postgres://"
-        url = url.replace("postgres://", "postgresql://", 1)
+        url = url.replace("postgres://", "postgresql+psycopg://", 1)
     return url
 
 

@@ -158,7 +158,7 @@ def carregar_banco(tabelas: dict, url: str) -> None:
     from sqlalchemy import create_engine  # importado aqui para o --dry-run não exigir
 
     if url.startswith("postgres://"):  # a Aiven entrega "postgres://"; o SQLAlchemy quer "postgresql://"
-        url = url.replace("postgres://", "postgresql://", 1)
+        url = url.replace("postgres://", "postgresql+psycopg://", 1)
     engine = create_engine(url)
     ordem = ["dim_ano", "dim_uf", "dim_cor", "dim_genero",
              "fato_candidatura", "fato_transicao"]
