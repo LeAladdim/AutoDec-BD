@@ -44,7 +44,8 @@ Os microdados do TSE são públicos, mas contêm dados pessoais. O pipeline apli
 
 | Dado do TSE | Tratamento |
 |---|---|
-| Nome, nome social, CPF, e-mail, data de nascimento | **Nunca lidos** (o ETL usa só as colunas listadas em `COLUNAS`) |
+| Nome, nome social, CPF, e-mail | **Nunca lidos** (o ETL usa só as colunas listadas em `COLUNAS`) |
+| Data de nascimento | Lida só para **calcular a idade** na data da eleição e **descartada** em seguida. A data não é gravada |
 | Título de eleitor | Usado só em memória para ligar 2020 a 2024 e convertido em **hash SHA-256 com sal secreto** (16 caracteres). O número original não é gravado |
 | Sexo, raça/cor, idade, município, cargo, situação | Mantidos, por serem necessários à análise e não identificarem a pessoa isoladamente |
 
@@ -52,8 +53,8 @@ O sal (`SALT`) fica no `.env` e nunca é versionado. Sem ele, não é possível 
 
 ## 4. Os 5 V's e tipos de dados
 
-- **Volume:** cerca de 213 MB em 10 arquivos CSV (5 estados x 2 eleições), com aproximadamente 185 mil candidaturas só em 2024. Após selecionar 8 colunas, o banco fica muito abaixo do limite de 1 GB do plano gratuito.
-- **Variedade:** dados **estruturados** (tabelas CSV com colunas tipadas), com campos numéricos (idade, despesa), categóricos (sexo, cor, cargo, situação) e geográficos (UF, município).
+- **Volume:** cerca de 213 MB em 10 arquivos CSV (5 estados x 2 eleições), com aproximadamente 185 mil candidaturas só em 2024. Após selecionar 8 colunas (e descartar a data de nascimento depois de calcular a idade), o banco fica muito abaixo do limite de 1 GB do plano gratuito.
+- **Variedade:** dados **estruturados** (tabelas CSV com colunas tipadas), com campo numérico (idade), categóricos (sexo, cor, cargo, situação) e geográficos (UF, município).
 - **Velocidade:** carga em **lote**. Os dados são divulgados a cada eleição e não há fluxo contínuo; o pipeline é reexecutável do zero.
 - **Veracidade:** os dados exigem tratamento: títulos de eleitor corrompidos por notação científica, duplicatas, códigos de raça/cor fora do padrão (não informado, não divulgável), valores especiais (`#NULO`, `-1`, `-3`) e sexo "NÃO DIVULGÁVEL". O ETL descarta ou normaliza esses casos e registra o que foi removido.
 - **Valor:** transforma registros eleitorais em indicadores de representação interseccional e de consistência da autodeclaração, apoiando as ODS 5 e 18.
@@ -75,8 +76,7 @@ O sal (`SALT`) fica no `.env` e nunca é versionado. Sem ele, não é possível 
 | `cargo` | VARCHAR(60) | Cargo disputado |
 | `sexo` | VARCHAR(30) | Gênero declarado (FK `dim_genero`) |
 | `cor_cod` | SMALLINT | Código de raça/cor, de 1 a 5 (FK `dim_cor`) |
-| `idade` | SMALLINT | Idade na data da posse |
-| `despesa_max` | NUMERIC(14,2) | Limite de gastos de campanha |
+| `idade` | SMALLINT | Idade em anos na data da eleição (calculada no ETL; 16 a 110) |
 | `situacao` | VARCHAR(60) | Situação no turno (eleito, suplente, não eleito...) |
 | `eleito` | BOOLEAN | Verdadeiro se a situação começa com "ELEITO" |
 

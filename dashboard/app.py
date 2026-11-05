@@ -22,8 +22,6 @@ st.set_page_config(page_title="Gênero x Raça/Cor nas candidaturas",
                    page_icon="📊", layout="wide")
 
 ORDEM_COR = ["Branca", "Preta", "Parda", "Amarela", "Indígena"]
-VARIAVEIS = {"Idade (anos)": "idade",
-             "Despesa máxima de campanha (R$)": "despesa_max"}
 
 
 # ---------------------------------------------------------------- dados
@@ -45,7 +43,7 @@ def carregar():
     eng = create_engine(url_banco())
     cand = pd.read_sql(
         """SELECT f.id_anon, f.ano, f.uf, u.regiao, f.municipio, f.cargo,
-                  f.sexo, c.cor, f.idade, f.despesa_max, f.situacao, f.eleito
+                  f.sexo, c.cor, f.idade, f.situacao, f.eleito
            FROM fato_candidatura f
            JOIN dim_uf  u ON u.uf = f.uf
            JOIN dim_cor c ON c.cor_cod = f.cor_cod""", eng)
@@ -133,21 +131,24 @@ with aba2:
                            labels={"taxa": "Taxa de eleição"}).update_yaxes(tickformat=".0%"),
                     use_container_width=True)
 
-    st.subheader("Média x Mediana")
+    st.subheader("Idade dos candidatos: média x mediana")
     cc1, cc2 = st.columns(2)
-    nome_var = cc1.radio("Variável", list(VARIAVEIS), horizontal=True)
-    medida = cc2.radio("Medida", ["Média", "Mediana"], horizontal=True)
-    col = VARIAVEIS[nome_var]
+    medida = cc1.radio("Medida", ["Média", "Mediana"], horizontal=True)
+    eixo_nome = cc2.radio("Agrupar por", ["Raça/Cor", "Região", "Ano"], horizontal=True)
+    eixo = {"Raça/Cor": "cor", "Região": "regiao", "Ano": "ano"}[eixo_nome]
     funcao = "mean" if medida == "Média" else "median"
-    g = (f.dropna(subset=[col]).groupby(["cor", "sexo"])[col]
+    g = (f.dropna(subset=["idade"]).groupby([eixo, "sexo"])["idade"]
          .agg(funcao).reset_index())
     if g.empty:
-        st.info("Sem dados dessa variável para os filtros escolhidos.")
+        st.info("Sem dados de idade para os filtros escolhidos.")
     else:
-        st.plotly_chart(px.bar(g, x="cor", y=col, color="sexo", barmode="group",
-                               category_orders={"cor": ORDEM_COR},
-                               labels={col: f"{medida} - {nome_var}"}),
-                        use_container_width=True)
+        if eixo == "ano":
+            g["ano"] = g["ano"].astype(str)
+        fig = px.bar(g, x=eixo, y="idade", color="sexo", barmode="group",
+                     labels={"idade": f"{medida} da idade (anos)"})
+        if eixo == "cor":
+            fig.update_xaxes(categoryorder="array", categoryarray=ORDEM_COR)
+        st.plotly_chart(fig, use_container_width=True)
 
 # ---------------------------------------------------------------- aba 3
 with aba3:
