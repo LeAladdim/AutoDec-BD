@@ -4,6 +4,8 @@
 
 **Docente:** Sheila Tirony
 
+Link para o Dashboard: https://autodec.streamlit.app/
+
 
 Este projeto de Big Data e Analytics mapeia a tendência de mudança na autodeclaração racial de candidatos entre as eleições municipais de 2020 e 2024, usando o estado mais populoso de cada região do país (SP, BA, PR, GO e PA). Além disso, cruzar essas mudanças com o gênero das pessoas candidatas.
 
