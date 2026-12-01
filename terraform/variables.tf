@@ -1,28 +1,28 @@
 variable "aiven_api_token" {
-  description = "Token pessoal da Aiven (Console > User information > Tokens)."
+  description = "Token pessoal."
   type        = string
   sensitive   = true
 }
 
 variable "project_name" {
-  description = "Nome do projeto na Aiven (canto superior esquerdo do console)."
+  description = "Nome do projeto."
   type        = string
 }
 
 variable "service_name" {
-  description = "Nome do serviço PostgreSQL."
+  description = "Nome do PostgreSQL."
   type        = string
   default     = "tse-candidaturas-pg"
 }
 
 variable "plan" {
-  description = "Plano do serviço. Confira o nome do plano gratuito no console da Aiven se o terraform plan reclamar."
+  description = "Plano do serviço."
   type        = string
   default     = "free-1-1gb"
 }
 
 variable "cloud_name" {
-  description = "Nuvem/região. No plano gratuito a Aiven pode ignorar ou impor este valor."
+  description = "Nuvem/região."
   type        = string
   default     = "do-nyc"
 }
