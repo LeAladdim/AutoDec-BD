@@ -1,5 +1,3 @@
--- Modelo Estrela: 4 dimensões + 2 tabelas fato.
--- Executado pelo etl/carga.py (recria tudo a cada carga).
 
 DROP TABLE IF EXISTS fato_transicao;
 DROP TABLE IF EXISTS fato_candidatura;
@@ -26,8 +24,6 @@ CREATE TABLE dim_genero (
     genero VARCHAR(30) PRIMARY KEY
 );
 
--- Uma linha por candidatura (candidato x eleição). Sem nenhum dado pessoal:
--- id_anon é um hash com sal do título de eleitor.
 CREATE TABLE fato_candidatura (
     id_anon     VARCHAR(16)   NOT NULL,
     ano         SMALLINT      NOT NULL REFERENCES dim_ano (ano),
@@ -41,7 +37,6 @@ CREATE TABLE fato_candidatura (
     PRIMARY KEY (id_anon, ano)
 );
 
--- Uma linha por candidato presente em 2020 e 2024: cor declarada nas duas eleições.
 CREATE TABLE fato_transicao (
     id_anon  VARCHAR(16) PRIMARY KEY,
     uf       VARCHAR(2)  NOT NULL REFERENCES dim_uf (uf),
