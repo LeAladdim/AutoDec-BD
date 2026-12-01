@@ -36,7 +36,6 @@ CREATE TABLE fato_candidatura (
     cargo       VARCHAR(60),
     sexo        VARCHAR(30)   NOT NULL REFERENCES dim_genero (genero),
     cor_cod     SMALLINT      NOT NULL REFERENCES dim_cor (cor_cod),
-    idade       SMALLINT,
     situacao    VARCHAR(60),
     eleito      BOOLEAN       NOT NULL,
     PRIMARY KEY (id_anon, ano)

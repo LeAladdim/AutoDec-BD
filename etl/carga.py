@@ -4,11 +4,10 @@ Uso:
     python etl/carga.py              # processa e carrega no banco (usa o .env)
     python etl/carga.py --dry-run    # só processa e mostra contagens, sem banco
 
-Privacidade (LGPD): o script lê apenas as colunas listadas em COLUNAS. Nome, CPF
-e e-mail nunca são lidos. A data de nascimento é lida só para calcular a idade na
-data da eleição e é descartada em seguida. O título de eleitor é a chave que
+Privacidade (LGPD): o script lê apenas as colunas listadas em COLUNAS. Nome, CPF,
+e-mail e data de nascimento nunca são lidos. O título de eleitor é a chave que
 liga 2020 a 2024; ele é convertido em um hash com sal (SALT, do .env) logo na
-leitura e descartado. Só o hash e a idade vão para o banco.
+leitura e descartado. Só o hash vai para o banco.
 """
 import argparse
 import hashlib
@@ -31,13 +30,10 @@ COLUNAS = {
     "DS_CARGO": "cargo",
     "DS_GENERO": "sexo",
     "CD_COR_RACA": "cor_cod",
-    "DT_NASCIMENTO": "nascimento",   # usada só para calcular a idade; descartada
-    "DT_ELEICAO": "data_eleicao",    # idem
     "DS_SIT_TOT_TURNO": "situacao",
     "NR_TITULO_ELEITORAL_CANDIDATO": "titulo",
 }
 OBRIGATORIAS = ["sexo", "cor_cod", "titulo"]
-DATA_ELEICAO = {2020: "2020-11-15", 2024: "2024-10-06"}  # usada se DT_ELEICAO faltar
 
 
 def ler_csv(caminho: Path) -> pd.DataFrame:
@@ -56,15 +52,6 @@ def ler_csv(caminho: Path) -> pd.DataFrame:
 
 def anonimizar(titulo: str, sal: str) -> str:
     return hashlib.sha256((sal + titulo).encode("utf-8")).hexdigest()[:16]
-
-
-def calcular_idade(nascimento: pd.Series, data_eleicao: pd.Series, ano: int) -> pd.Series:
-    """Idade em anos completos na data da eleição. Fora de 16 a 110 vira nulo."""
-    nasc = pd.to_datetime(nascimento, format="%d/%m/%Y", errors="coerce")
-    ele = pd.to_datetime(data_eleicao, format="%d/%m/%Y", errors="coerce")
-    ele = ele.fillna(pd.Timestamp(DATA_ELEICAO[ano]))
-    idade = (ele - nasc).dt.days // 365.25
-    return idade.where((idade >= 16) & (idade <= 110))
 
 
 def tratar(df: pd.DataFrame, uf: str, ano: int, sal: str, origem: str) -> pd.DataFrame:
@@ -92,8 +79,6 @@ def tratar(df: pd.DataFrame, uf: str, ano: int, sal: str, origem: str) -> pd.Dat
 
     df["sexo"] = df["sexo"].astype("string").str.strip().str.upper()
     df["cor_cod"] = pd.to_numeric(df["cor_cod"], errors="coerce")
-    df["idade"] = calcular_idade(df["nascimento"], df["data_eleicao"], ano)
-    df = df.drop(columns=["nascimento", "data_eleicao"])  # data de nascimento nunca sai daqui
 
     # Só os códigos de cor/raça 1 a 5 entram na análise
     df = df[df["cor_cod"].isin(COR.keys()) & df["sexo"].notna()].copy()
@@ -125,8 +110,7 @@ def montar_tabelas(pasta: Path, sal: str) -> dict:
     fato = (pd.concat(partes, ignore_index=True)
             .drop_duplicates(["id_anon", "ano"]))
     fato = fato[["id_anon", "ano", "uf", "municipio", "cargo", "sexo",
-                 "cor_cod", "idade", "situacao", "eleito"]].copy()
-    fato["idade"] = fato["idade"].round().astype("Int64")
+                 "cor_cod", "situacao", "eleito"]].copy()
 
     # Transição de cor: quem aparece em 2020 e em 2024 (mesmo hash)
     a20 = (fato[fato["ano"] == 2020][["id_anon", "cor_cod"]]
