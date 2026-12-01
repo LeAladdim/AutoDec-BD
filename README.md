@@ -1,19 +1,19 @@
 # Mudanças da autodeclaração racial nas candidaturas eleitorais (TSE 2020 e 2024)
 
 **Discente:** Rodrigo Costa Brasil
-**Docente:** Sheila Tirony
-**Dashboard publicado:** _colar aqui o link do Streamlit Cloud_
 
-Este projeto de Big Data e Analytics mapeia a tendência de mudança na autodeclaração racial de candidatos entre as eleições municipais de 2020 e 2024, usando o estado mais populoso de cada região do país (SP, BA, PR, GO e PA). Além disso, cruza essas mudanças com o gênero das pessoas candidatas.
+**Docente:** Sheila Tirony
+
+
+Este projeto de Big Data e Analytics mapeia a tendência de mudança na autodeclaração racial de candidatos entre as eleições municipais de 2020 e 2024, usando o estado mais populoso de cada região do país (SP, BA, PR, GO e PA). Além disso, cruzar essas mudanças com o gênero das pessoas candidatas.
 
 ## 1. Problema, impacto e ODS
 
-Pessoas negras (pretas e pardas) são maioria da população brasileira e as mulheres são mais da metade do eleitorado, mas a presença delas nas candidaturas não acompanha esse peso. Olhar gênero e raça/cor ao mesmo tempo (**interseccionalidade**) mostra desigualdades que cada dimensão sozinha esconde.
+Se faz importante checar padrões de mudanças na auto-declaração racial de candidatos de cada estado mais populoso de cada região para mapear a possibilidade de fraudes étnicas em prol de benefícios de cotas.
 
-Existe ainda um fator que afeta a qualidade dessas estatísticas: candidatos que **mudam a raça/cor declarada** de uma eleição para outra. Isso influencia a leitura dos indicadores e o cumprimento de cotas. A mudança de código não indica irregularidade por si só, mas vale acompanhar.
+Embora os dados não sejam exatamente conclusivos ainda é uma boa base de estudos, e esse levantamento ainda cruza os dados de "origem" étnica em relação a mudança que foi feita com o gênero do analisado.
 
-- **ODS 5:** Igualdade de gênero.
-- **ODS 18:** Igualdade étnico-racial (ODS brasileira).
+- **ODS 18:** Igualdade étnico-racial.
 - **Valor gerado:** indicadores abertos para pesquisa, imprensa, partidos e órgãos de controle acompanharem a representação por gênero e raça/cor e a consistência da autodeclaração.
 
 ## 2. Arquitetura
@@ -39,27 +39,27 @@ flowchart LR
 
 ## 3. Conformidade com a LGPD
 
-Os microdados do TSE são públicos, mas trazem dados pessoais. Por isso o pipeline lê só o necessário e anonimiza o que precisa:
+Apesar dos microdados do TSE serem públicos alguns ainda são relativamente sensíveis, então só é lido o que se faz necessário e se for algo a ser protegido é anonimizado:
 
 | Dado do TSE | Tratamento |
 |---|---|
 | Nome, CPF, e-mail, data de nascimento | **Nunca lidos.** O ETL usa só as colunas listadas em `COLUNAS` |
 | Título de eleitor | Usado só em memória para ligar 2020 a 2024 e convertido em **hash SHA-256 com sal secreto** (16 caracteres). O número original não é gravado |
-| Sexo, raça/cor, município, cargo, situação | Mantidos, pois são necessários à análise e não identificam a pessoa sozinhos |
+| Sexo, raça/cor, município, cargo, situação | Passam porque são vitais para a análise e não representam perigo |
 
-O sal (`SALT`) fica no `.env` e nunca vai para o Git. Sem ele não é possível reconstruir os títulos a partir dos hashes, que servem apenas como IDs anônimos para cruzar as duas eleições.
+O sal (`SALT`) fica no `.env` e nunca vai para o Git, não sendo possível reconstruir os títulos a partir dos hashes, que servem apenas como IDs anônimos para cruzar as duas eleições.
 
 ## 4. Os 5 V's e tipos de dados
 
-- **Volume:** cerca de 213 MB em 10 arquivos CSV (5 estados x 2 eleições). Depois da limpeza ficam cerca de 402 mil candidaturas. Como só 6 colunas são lidas, o banco fica bem abaixo do limite de 1 GB do plano gratuito.
+- **Volume:** cerca de 213 MB em 10 arquivos CSV (5 estados x 2 eleições). Depois da limpeza ficam cerca de 402 mil candidaturas. Como só 6 colunas são lidas, o banco fica bem abaixo do limite de 1 GB do plano gratuito do Aiven.
 - **Variedade:** dados **estruturados** (tabelas CSV), com campos categóricos (sexo, raça/cor, cargo, situação) e geográficos (UF, município).
 - **Velocidade:** carga em **lote**. Os dados são divulgados a cada eleição, sem fluxo contínuo, e o pipeline pode ser reexecutado do zero.
-- **Veracidade:** os dados precisam de tratamento: títulos corrompidos por notação científica, duplicatas, códigos de raça/cor fora do padrão (não informado, não divulgável), valores especiais (`#NULO`, `-1`, `-3`) e sexo "NÃO DIVULGÁVEL". O ETL descarta ou normaliza esses casos.
-- **Valor:** transforma registros eleitorais em indicadores de representação interseccional e de consistência da autodeclaração, apoiando as ODS 5 e 18.
+- **Veracidade:** os dados precisam de tratamento: títulos corrompidos por notação científica, duplicatas, códigos de raça/cor fora do padrão, valores especiais (`#NULO`, `-1`, `-3`) e sexo "NÃO DIVULGÁVEL". O ETL descarta ou normaliza esses casos.
+- **Valor:** transforma registros eleitorais em indicadores de consistência da autodeclaração, apoiando a ODs 18.
 
 ## 5. Modelo de dados (Estrela)
 
-**Justificativa:** o dashboard faz consultas de agregação (contagens e percentuais por gênero, raça/cor, ano, região e estado). No modelo Estrela, as tabelas fato ficam no centro e as dimensões pequenas ao redor, o que deixa as consultas simples (poucos *joins*) e fáceis de entender. O volume de dados não justifica a normalização extra do modelo Snowflake.
+**Justificativa:** o dashboard consulta por agregação (contagens e % por gênero, raça/cor, ano, região e estado). No modelo Estrela, as tabelas fato ficam no centro e as dimensões pequenas ao redor, o que deixa as consultas relativamente simples e descomplicadas.
 
 ### Dicionário de dados
 
@@ -67,7 +67,7 @@ O sal (`SALT`) fica no `.env` e nunca vai para o Git. Sem ele não é possível 
 
 | Coluna | Tipo | Descrição |
 |---|---|---|
-| `id_anon` | VARCHAR(16) | Hash do título de eleitor (chave anônima do candidato) |
+| `id_anon` | VARCHAR(16) | Hash do título de eleitor |
 | `ano` | SMALLINT | Ano da eleição (FK `dim_ano`) |
 | `uf` | VARCHAR(2) | Estado (FK `dim_uf`) |
 | `municipio` | VARCHAR(100) | Município da candidatura |
@@ -90,12 +90,12 @@ O sal (`SALT`) fica no `.env` e nunca vai para o Git. Sem ele não é possível 
 
 ### Regras de negócio
 
-1. **Anonimização:** o título de eleitor vira hash com sal antes de qualquer gravação.
+1. **Anonimização:** o título de eleitor vira hash com sal antes de qualquer coisa.
 2. **Escopo de cor/raça:** só os códigos 1 a 5 entram na análise. "Não informado" e "não divulgável" ficam de fora, para não contar como mudança quem apenas passou a declarar.
 3. **Deduplicação:** um registro por candidato e eleição (`id_anon` + `ano`).
 4. **Candidato recorrente:** quem tem o mesmo `id_anon` em 2020 e 2024.
 5. **Mudou de cor:** candidato recorrente cujo código de cor em 2024 é diferente do de 2020.
-6. **Eleito:** situação no turno iniciada por "ELEITO" (inclui eleito por QP e por média).
+6. **Eleito:** situação no turno iniciada por "ELEITO".
 7. **Interseccionalidade:** os indicadores cruzam sexo x raça/cor.
 8. **Limitação:** a mudança de cor só existe para quem disputou as duas eleições, por isso o filtro de Ano não se aplica a ela.
 
@@ -112,7 +112,7 @@ Nos números atuais, dos cerca de 68,7 mil candidatos que disputaram as duas ele
 ## 7. Guia de reprodução (do zero)
 
 ### Pré-requisitos
-- Conta gratuita na [Aiven](https://aiven.io) e um **token de API** (Console > User information > Tokens)
+- Conta gratuita na [Aiven](https://aiven.io) e um **token de API**
 - [Terraform](https://developer.hashicorp.com/terraform/install) 1.3 ou superior
 - Python 3.10 a 3.13
 - Os 10 CSVs do TSE na pasta `dados/` (veja `dados/LEIA-ME.md`)
@@ -136,8 +136,6 @@ terraform apply
 terraform output -raw postgresql_service_uri
 cd ..
 ```
-Se o `plan` reclamar do nome do plano ou da nuvem, ajuste `plan` e `cloud_name` em `terraform/variables.tf` conforme o console da Aiven.
-
 ### Passo 3: configurar os segredos
 ```bash
 cp .env.example .env
