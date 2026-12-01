@@ -21,3 +21,4 @@ provider "registry.terraform.io/aiven/aiven" {
     "zh:bd0511ac455cbe42cbd1d5e15f39c7e73e4a1385494cb5733cb045dd42eeb35a",
   ]
 }
+ 
