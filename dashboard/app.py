@@ -46,12 +46,13 @@ def carregar_dados():
 
     # Uma linha por candidatura (candidato x eleição)
     candidaturas = pd.read_sql(
-        """SELECT f.ano, f.uf, u.regiao, f.sexo, c.cor
+        """SELECT f.ano, f.uf, u.regiao, f.municipio, f.sexo, c.cor
            FROM fato_candidatura f
            JOIN dim_uf u  ON u.uf = f.uf
            JOIN dim_cor c ON c.cor_cod = f.cor_cod""",
         engine,
     )
+    candidaturas["municipio"] = candidaturas["municipio"].fillna("(não informado)")
 
     # Uma linha por candidato que disputou 2020 e 2024
     transicoes = pd.read_sql(
@@ -83,25 +84,48 @@ candidaturas, transicoes = carregar_dados()
 st.sidebar.header("Filtros")
 
 
-def filtro(rotulo, coluna):
+def filtro(rotulo, coluna, ordem=None):
     """Cria um multiselect com todas as opções marcadas e devolve a seleção."""
     opcoes = sorted(candidaturas[coluna].unique())
+    if ordem:  # coloca as opções na ordem desejada (usado nas cores)
+        opcoes = [o for o in ordem if o in opcoes]
     return st.sidebar.multiselect(rotulo, opcoes, default=opcoes)
 
 
 anos = filtro("Ano", "ano")
 regioes = filtro("Região", "regiao")
 sexos = filtro("Sexo", "sexo")
+cores = filtro("Raça/Cor", "cor", ordem=ORDEM_COR)
+
+# Alternador de métrica: vale para os gráficos de barras de candidaturas
+st.sidebar.header("Exibição")
+modo = st.sidebar.radio("Mostrar gráficos como", ["Quantidade", "Percentual"])
 
 # Aplica os filtros. A tabela de transições não tem ano (cada linha já cobre 2020 e 2024)
+# e, para ela, o filtro de Raça/Cor usa a cor declarada em 2024.
 cand = candidaturas[
     candidaturas["ano"].isin(anos)
     & candidaturas["regiao"].isin(regioes)
     & candidaturas["sexo"].isin(sexos)
+    & candidaturas["cor"].isin(cores)
 ]
 trans = transicoes[
-    transicoes["regiao"].isin(regioes) & transicoes["sexo"].isin(sexos)
+    transicoes["regiao"].isin(regioes)
+    & transicoes["sexo"].isin(sexos)
+    & transicoes["cor_2024"].isin(cores)
 ]
+
+
+def barras(dados, x, ordem_x=None):
+    """Barras de candidaturas por sexo, em Quantidade ou Percentual."""
+    em_percentual = modo == "Percentual"
+    fig = px.bar(dados, x=x, y="candidaturas", color="sexo",
+                 barnorm="percent" if em_percentual else None,
+                 category_orders={x: ordem_x} if ordem_x else None)
+    if em_percentual:
+        fig.update_yaxes(title="% das candidaturas", ticksuffix="%")
+    return fig
+
 
 # ------------------------------------------------------------ cabeçalho e KPIs
 st.title("Mudança de autodeclaração racial (2020 e 2024)")
@@ -120,7 +144,11 @@ if trans.empty:
     col4.metric("% que mudou de cor", "—")
 else:
     col4.metric("% que mudou de cor", formatar_pct(trans["mudou"].mean()),
-                help="Só candidatos presentes nas duas eleições. Não depende do filtro de Ano.")
+                help="Só candidatos presentes nas duas eleições. "
+                     "Não depende do filtro de Ano, e o filtro de Raça/Cor usa a cor de 2024.")
+
+if modo == "Percentual":
+    st.caption("Modo Percentual: cada barra soma 100% e mostra a participação de cada sexo.")
 
 aba_geral, aba_mudanca, aba_estado = st.tabs(["Visão geral", "Mudança de cor", "Por estado"])
 
@@ -130,15 +158,12 @@ with aba_geral:
 
     esquerda.subheader("Candidaturas por raça/cor e sexo")
     por_cor = cand.groupby(["cor", "sexo"]).size().reset_index(name="candidaturas")
-    esquerda.plotly_chart(
-        px.bar(por_cor, x="cor", y="candidaturas", color="sexo",
-               category_orders={"cor": ORDEM_COR}))
+    esquerda.plotly_chart(barras(por_cor, "cor", ORDEM_COR))
 
     direita.subheader("Candidaturas por ano e sexo")
     por_ano = cand.groupby(["ano", "sexo"]).size().reset_index(name="candidaturas")
     por_ano["ano"] = por_ano["ano"].astype(str)  # evita eixo com 2021, 2022...
-    direita.plotly_chart(
-        px.bar(por_ano, x="ano", y="candidaturas", color="sexo", barmode="group"))
+    direita.plotly_chart(barras(por_ano, "ano"))
 
 # ------------------------------------------------------------ aba 2: mudança de cor
 with aba_mudanca:
@@ -179,7 +204,7 @@ with aba_estado:
 
     esquerda.subheader("Candidaturas por estado e sexo")
     por_uf = cand.groupby(["uf", "sexo"]).size().reset_index(name="candidaturas")
-    esquerda.plotly_chart(px.bar(por_uf, x="uf", y="candidaturas", color="sexo"))
+    esquerda.plotly_chart(barras(por_uf, "uf"))
 
     direita.subheader("% que mudou de cor, por estado")
     if trans.empty:
@@ -189,3 +214,23 @@ with aba_estado:
         direita.plotly_chart(
             px.bar(mudanca_uf, x="uf", y="taxa", labels={"taxa": "% que mudou"})
             .update_yaxes(tickformat=".0%"))
+
+    # Drill-down: estado -> município
+    st.divider()
+    st.subheader("Detalhar um estado")
+    uf_sel = st.selectbox("Escolha um estado", sorted(cand["uf"].unique()))
+    cand_uf = cand[cand["uf"] == uf_sel]
+
+    # Os 20 municípios com mais candidaturas, do maior para o menor
+    top20 = cand_uf.groupby("municipio").size().nlargest(20).index.tolist()
+
+    st.markdown(f"**{uf_sel}: 20 municípios com mais candidaturas**")
+    por_mun = (cand_uf[cand_uf["municipio"].isin(top20)]
+               .groupby(["municipio", "sexo"]).size().reset_index(name="candidaturas"))
+    st.plotly_chart(barras(por_mun, "municipio", top20))
+
+    mun_sel = st.selectbox("Escolha um município", top20)
+    cand_mun = cand_uf[cand_uf["municipio"] == mun_sel]
+    st.markdown(f"**{mun_sel} ({uf_sel}): raça/cor x sexo**")
+    detalhe = cand_mun.groupby(["cor", "sexo"]).size().reset_index(name="candidaturas")
+    st.plotly_chart(barras(detalhe, "cor", ORDEM_COR))
