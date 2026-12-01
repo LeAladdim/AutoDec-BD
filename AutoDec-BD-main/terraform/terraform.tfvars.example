@@ -1,0 +1,4 @@
+# Copie para "terraform.tfvars" (sem o .example) e preencha. O ".tfvars" NÃO vai para o Git.
+# Alternativa: exporte TF_VAR_aiven_api_token no terminal.
+aiven_api_token = "cole-o-token-da-aiven-aqui"
+project_name    = "nome-do-seu-projeto-na-aiven"
