@@ -71,11 +71,19 @@ def filtro(local, rotulo, coluna, ordem=None):
     opcoes = sorted(candidaturas[coluna].unique())
     if ordem:
         opcoes = [o for o in ordem if o in opcoes]
-    return local.multiselect(rotulo, opcoes, default=opcoes)
+    return local.multiselect(rotulo, opcoes, default=opcoes, wrap=True)
 
 
 def mostrar(fig):
-    fig.update_layout(template="simple_white", margin=dict(l=10, r=10, t=10, b=10))
+    fig.update_layout(
+        template="simple_white",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="#222222", size=13),
+        margin=dict(l=10, r=10, t=10, b=10),
+    )
+    fig.update_xaxes(linecolor="#222222")
+    fig.update_yaxes(linecolor="#222222", gridcolor="#CCCCCC")
     st.plotly_chart(fig, theme=None)
 
 
