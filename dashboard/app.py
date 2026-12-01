@@ -17,6 +17,7 @@ st.set_page_config(page_title="Mudança de autodeclaração racial", layout="wid
 ORDEM_COR = ["Branca", "Preta", "Parda", "Amarela", "Indígena"]
 COR_SEXO = {"FEMININO": "#B03A2E", "MASCULINO": "#2C3E50"}
 COR_BARRA = "#2C3E50"
+MIN_CANDIDATOS = 30
 
 
 def pegar_url_banco():
@@ -44,14 +45,16 @@ def carregar_dados():
     candidaturas["municipio"] = candidaturas["municipio"].fillna("(não informado)")
 
     transicoes = pd.read_sql(
-        """SELECT t.uf, u.regiao, t.sexo,
+        """SELECT t.uf, u.regiao, f.municipio, t.sexo,
                   c20.cor AS cor_2020, c24.cor AS cor_2024, t.mudou
            FROM fato_transicao t
-           JOIN dim_uf u    ON u.uf = t.uf
-           JOIN dim_cor c20 ON c20.cor_cod = t.cor_2020
-           JOIN dim_cor c24 ON c24.cor_cod = t.cor_2024""",
+           JOIN dim_uf u           ON u.uf = t.uf
+           JOIN fato_candidatura f ON f.id_anon = t.id_anon AND f.ano = 2024
+           JOIN dim_cor c20        ON c20.cor_cod = t.cor_2020
+           JOIN dim_cor c24        ON c24.cor_cod = t.cor_2024""",
         engine,
     )
+    transicoes["municipio"] = transicoes["municipio"].fillna("(não informado)")
     transicoes["mudou"] = transicoes["mudou"].astype(bool)
     return candidaturas, transicoes
 
@@ -77,13 +80,38 @@ def mostrar(fig):
 
 
 def barras(dados, x, ordem_x=None):
-    em_percentual = modo == "Percentual"
     fig = px.bar(dados, x=x, y="candidaturas", color="sexo",
                  color_discrete_map=COR_SEXO,
-                 barnorm="percent" if em_percentual else None,
                  category_orders={x: ordem_x} if ordem_x else None)
-    if em_percentual:
+    if modo == "Percentual":
+        fig.update_layout(barnorm="percent")
         fig.update_yaxes(title="% das candidaturas", ticksuffix="%")
+    return fig
+
+
+def mapa_calor(dados):
+    matriz = pd.crosstab(dados["cor_2020"], dados["cor_2024"])
+    matriz = matriz.reindex(index=ORDEM_COR, columns=ORDEM_COR, fill_value=0)
+    return px.imshow(matriz, text_auto=True, color_continuous_scale="Greys",
+                     labels={"x": "Cor em 2024", "y": "Cor em 2020", "color": "Candidatos"})
+
+
+def tabela_trocas(dados):
+    return (
+        dados[dados["mudou"]]
+        .groupby(["cor_2020", "cor_2024"]).size()
+        .reset_index(name="candidatos")
+        .sort_values("candidatos", ascending=False)
+        .head(10)
+        .rename(columns={"cor_2020": "De (2020)", "cor_2024": "Para (2024)"})
+    )
+
+
+def barras_taxa(dados, x):
+    taxa = dados.groupby(x)["mudou"].mean().reset_index(name="taxa")
+    fig = px.bar(taxa, x=x, y="taxa", text_auto=".1%",
+                 color_discrete_sequence=[COR_BARRA], labels={"taxa": "% que mudou"})
+    fig.update_yaxes(tickformat=".0%")
     return fig
 
 
@@ -154,31 +182,16 @@ with corpo:
             st.info("Nenhum candidato presente nas duas eleições com esses filtros.")
         else:
             st.subheader("Cor em 2020 x cor em 2024 (a diagonal é quem manteve a cor)")
-            matriz = pd.crosstab(trans["cor_2020"], trans["cor_2024"])
-            matriz = matriz.reindex(index=ORDEM_COR, columns=ORDEM_COR, fill_value=0)
-            mostrar(px.imshow(matriz, text_auto=True, color_continuous_scale="Greys",
-                              labels={"x": "Cor em 2024", "y": "Cor em 2020", "color": "Candidatos"}))
+            mostrar(mapa_calor(trans))
 
             esquerda, direita = st.columns(2)
 
             esquerda.subheader("Trocas mais frequentes")
-            trocas = (
-                trans[trans["mudou"]]
-                .groupby(["cor_2020", "cor_2024"]).size()
-                .reset_index(name="candidatos")
-                .sort_values("candidatos", ascending=False)
-                .head(10)
-                .rename(columns={"cor_2020": "De (2020)", "cor_2024": "Para (2024)"})
-            )
-            esquerda.dataframe(trocas, hide_index=True)
+            esquerda.dataframe(tabela_trocas(trans), hide_index=True)
 
             direita.subheader("% que mudou de cor, por sexo")
-            por_sexo = trans.groupby("sexo")["mudou"].mean().reset_index(name="taxa")
-            fig = px.bar(por_sexo, x="sexo", y="taxa", text_auto=".1%",
-                         color_discrete_sequence=[COR_BARRA], labels={"taxa": "% que mudou"})
-            fig.update_yaxes(tickformat=".0%")
             with direita:
-                mostrar(fig)
+                mostrar(barras_taxa(trans, "sexo"))
 
     with aba_estado:
         esquerda, direita = st.columns(2)
@@ -192,27 +205,71 @@ with corpo:
         if trans.empty:
             direita.info("Sem candidatos nas duas eleições com esses filtros.")
         else:
-            mudanca_uf = trans.groupby("uf")["mudou"].mean().reset_index(name="taxa")
-            fig = px.bar(mudanca_uf, x="uf", y="taxa", text_auto=".1%",
-                         color_discrete_sequence=[COR_BARRA], labels={"taxa": "% que mudou"})
-            fig.update_yaxes(tickformat=".0%")
             with direita:
-                mostrar(fig)
+                mostrar(barras_taxa(trans, "uf"))
 
         st.divider()
         st.subheader("Detalhar um estado")
         uf_sel = st.selectbox("Estado", sorted(cand["uf"].unique()))
         cand_uf = cand[cand["uf"] == uf_sel]
+        trans_uf = trans[trans["uf"] == uf_sel]
 
-        top20 = cand_uf.groupby("municipio").size().nlargest(20).index.tolist()
+        municipios = cand_uf.groupby("municipio").size().sort_values(ascending=False).index.tolist()
+        top20 = municipios[:20]
 
         st.subheader(f"{uf_sel}: 20 municípios com mais candidaturas")
         por_mun = (cand_uf[cand_uf["municipio"].isin(top20)]
                    .groupby(["municipio", "sexo"]).size().reset_index(name="candidaturas"))
         mostrar(barras(por_mun, "municipio", top20))
 
-        mun_sel = st.selectbox("Município", top20)
+        st.subheader(f"{uf_sel}: municípios com maior % de mudança de cor")
+        ranking = (trans_uf.groupby("municipio")["mudou"]
+                   .agg(candidatos="size", mudaram="sum", taxa="mean")
+                   .reset_index())
+        ranking = ranking[ranking["candidatos"] >= MIN_CANDIDATOS]
+        ranking = ranking.sort_values("taxa", ascending=False).head(15)
+        if ranking.empty:
+            st.info(f"Nenhum município com pelo menos {MIN_CANDIDATOS} candidatos nas duas eleições.")
+        else:
+            ranking["taxa"] = ranking["taxa"].map(formatar_pct)
+            ranking = ranking.rename(columns={
+                "municipio": "Município",
+                "candidatos": "Candidatos nas duas eleições",
+                "mudaram": "Mudaram de cor",
+                "taxa": "% que mudou",
+            })
+            st.dataframe(ranking, hide_index=True)
+            st.caption(f"Municípios com pelo menos {MIN_CANDIDATOS} candidatos nas duas eleições. "
+                       "O município é o da candidatura em 2024.")
+
+        mun_sel = st.selectbox("Município", municipios)
         cand_mun = cand_uf[cand_uf["municipio"] == mun_sel]
+        trans_mun = trans_uf[trans_uf["municipio"] == mun_sel]
+
         st.subheader(f"{mun_sel} ({uf_sel}): raça/cor e sexo")
         detalhe = cand_mun.groupby(["cor", "sexo"]).size().reset_index(name="candidaturas")
         mostrar(barras(detalhe, "cor", ORDEM_COR))
+
+        st.subheader(f"{mun_sel} ({uf_sel}): mudança de cor")
+        if trans_mun.empty:
+            st.info("Nenhum candidato deste município disputou as duas eleições com esses filtros.")
+        else:
+            m1, m2 = st.columns(2)
+            m1.metric("Candidatos nas duas eleições", formatar_num(len(trans_mun)))
+            m2.metric("% que mudou de cor", formatar_pct(trans_mun["mudou"].mean()))
+
+            esquerda, direita = st.columns(2)
+
+            esquerda.subheader("Cor em 2020 x cor em 2024")
+            with esquerda:
+                mostrar(mapa_calor(trans_mun))
+
+            direita.subheader("Trocas mais frequentes")
+            trocas_mun = tabela_trocas(trans_mun)
+            if trocas_mun.empty:
+                direita.info("Ninguém mudou de cor neste município.")
+            else:
+                direita.dataframe(trocas_mun, hide_index=True)
+
+            st.subheader("% que mudou de cor, por sexo")
+            mostrar(barras_taxa(trans_mun, "sexo"))
