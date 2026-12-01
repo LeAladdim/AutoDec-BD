@@ -101,11 +101,12 @@ O sal (`SALT`) fica no `.env` e nunca vai para o Git, não sendo possível recon
 
 ## 6. O que o dashboard mostra
 
-- **Filtros (barra lateral):** Ano, Região e Sexo.
+- **Filtros (barra lateral):** Ano, Região, Sexo e Raça/Cor.
+- **Alternador de exibição:** os gráficos de barras de candidaturas podem ser vistos em **Quantidade** ou **Percentual** (cada barra soma 100% e mostra a participação de cada sexo).
 - **4 indicadores (KPIs):** total de candidaturas, % de mulheres, % de pessoas pretas e pardas e % de candidatos que mudaram de cor entre 2020 e 2024.
 - **Visão geral:** candidaturas por raça/cor e sexo, e por ano e sexo.
-- **Mudança de cor:** mapa de calor cor em 2020 x cor em 2024 (a diagonal é quem manteve a cor), as 10 trocas mais frequentes e o percentual de mudança por sexo.
-- **Por estado:** candidaturas por UF e sexo, e percentual de mudança por UF.
+- **Mudança de cor:** mapa de calor cor em 2020 x cor em 2024 (a diagonal é quem manteve a cor), as 10 trocas mais frequentes e o percentual de mudança por sexo. Nesses números, o filtro de Raça/Cor usa a cor declarada em 2024.
+- **Por estado:** candidaturas por UF e sexo, percentual de mudança por UF e um **drill-down** estado → município: escolhe-se um estado, vê-se os 20 municípios com mais candidaturas e, ao escolher um município, o detalhe de raça/cor x sexo.
 
 Nos números atuais, dos cerca de 68,7 mil candidatos que disputaram as duas eleições, cerca de 15,2 mil (22%) declararam uma cor diferente em 2024.
 
