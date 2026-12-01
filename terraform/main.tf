@@ -13,7 +13,6 @@ provider "aiven" {
   api_token = var.aiven_api_token
 }
 
-# Banco relacional PostgreSQL no plano gratuito da Aiven (1 GB de disco)
 resource "aiven_pg" "pg" {
   project      = var.project_name
   cloud_name   = var.cloud_name
