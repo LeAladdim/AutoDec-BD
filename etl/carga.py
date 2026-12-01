@@ -1,14 +1,4 @@
-"""ETL: CSVs de candidatos do TSE -> PostgreSQL (Aiven), em modelo Estrela.
 
-Uso:
-    python etl/carga.py              # processa e carrega no banco (usa o .env)
-    python etl/carga.py --dry-run    # só processa e mostra contagens, sem banco
-
-Privacidade (LGPD): o script lê apenas as colunas listadas em COLUNAS. Nome, CPF,
-e-mail e data de nascimento nunca são lidos. O título de eleitor é a chave que
-liga 2020 a 2024; ele é convertido em um hash com sal (SALT, do .env) logo na
-leitura e descartado. Só o hash vai para o banco.
-"""
 import argparse
 import hashlib
 import os
@@ -24,7 +14,6 @@ REGIAO = {"BA": "Nordeste", "GO": "Centro-Oeste", "PA": "Norte",
           "PR": "Sul", "SP": "Sudeste"}
 COR = {1: "Branca", 2: "Preta", 3: "Parda", 4: "Amarela", 5: "Indígena"}
 
-# Coluna do CSV do TSE -> nome interno. Só estas colunas são lidas.
 COLUNAS = {
     "NM_UE": "municipio",
     "DS_CARGO": "cargo",
@@ -67,7 +56,6 @@ def tratar(df: pd.DataFrame, uf: str, ano: int, sal: str, origem: str) -> pd.Dat
 
     n0 = len(df)
 
-    # Título: texto, sem espaços/zeros à esquerda. Notação científica = dígitos perdidos.
     t = df["titulo"].astype("string").str.strip().str.replace(r"\.0$", "", regex=True)
     cientifica = t.str.contains(r"[Ee]\+|,", regex=True, na=False)
     if cientifica.any():
@@ -80,7 +68,6 @@ def tratar(df: pd.DataFrame, uf: str, ano: int, sal: str, origem: str) -> pd.Dat
     df["sexo"] = df["sexo"].astype("string").str.strip().str.upper()
     df["cor_cod"] = pd.to_numeric(df["cor_cod"], errors="coerce")
 
-    # Só os códigos de cor/raça 1 a 5 entram na análise
     df = df[df["cor_cod"].isin(COR.keys()) & df["sexo"].notna()].copy()
     df["cor_cod"] = df["cor_cod"].astype(int)
 
@@ -94,7 +81,7 @@ def tratar(df: pd.DataFrame, uf: str, ano: int, sal: str, origem: str) -> pd.Dat
     df = df.drop_duplicates("titulo")
     df["id_anon"] = df["titulo"].map(lambda x: anonimizar(x, sal))
     print(f"  {origem}: {n0} linhas lidas -> {len(df)} mantidas")
-    return df.drop(columns=["titulo"])  # o título original nunca sai desta função
+    return df.drop(columns=["titulo"]) 
 
 
 def montar_tabelas(pasta: Path, sal: str) -> dict:
@@ -112,7 +99,6 @@ def montar_tabelas(pasta: Path, sal: str) -> dict:
     fato = fato[["id_anon", "ano", "uf", "municipio", "cargo", "sexo",
                  "cor_cod", "situacao", "eleito"]].copy()
 
-    # Transição de cor: quem aparece em 2020 e em 2024 (mesmo hash)
     a20 = (fato[fato["ano"] == 2020][["id_anon", "cor_cod"]]
            .rename(columns={"cor_cod": "cor_2020"}))
     a24 = (fato[fato["ano"] == 2024][["id_anon", "uf", "sexo", "cor_cod"]]
@@ -139,9 +125,9 @@ def comandos_ddl() -> list:
 
 
 def carregar_banco(tabelas: dict, url: str) -> None:
-    from sqlalchemy import create_engine  # importado aqui para o --dry-run não exigir
+    from sqlalchemy import create_engine  
 
-    if url.startswith("postgres://"):  # a Aiven entrega "postgres://"; o SQLAlchemy quer "postgresql://"
+    if url.startswith("postgres://"):  
         url = url.replace("postgres://", "postgresql+psycopg://", 1)
     engine = create_engine(url)
     ordem = ["dim_ano", "dim_uf", "dim_cor", "dim_genero",
