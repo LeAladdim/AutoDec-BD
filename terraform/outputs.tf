@@ -11,3 +11,4 @@ output "postgresql_host" {
 output "postgresql_port" {
   value = aiven_pg.pg.service_port
 }
+ 
