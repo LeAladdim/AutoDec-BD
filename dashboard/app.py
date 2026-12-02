@@ -23,11 +23,10 @@ MIN_CANDIDATOS = 30
 
 ESTILO = """
 <style>
-.cabecalho { border-bottom: 2px solid currentColor; padding-bottom: 0.7rem; margin-bottom: 1.2rem; }
-.cabecalho .tipo { font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.65; }
+.cabecalho { border-bottom: 2px solid currentColor; padding-bottom: 0.8rem; margin-bottom: 1.2rem;
+             text-align: center; }
 .cabecalho .titulo { font-family: Georgia, "Times New Roman", serif; font-weight: 700;
-                     font-size: 2.1rem; line-height: 1.2; margin: 0.25rem 0 0.45rem 0; }
-.cabecalho .fonte { font-size: 0.85rem; opacity: 0.7; }
+                     font-size: 2.4rem; line-height: 1.2; }
 .indicadores { display: flex; flex-wrap: wrap; border-bottom: 1px solid rgba(128,128,128,0.5);
                margin-bottom: 1rem; }
 .indicador { flex: 1; min-width: 150px; padding: 0.4rem 1rem 0.8rem 1rem;
@@ -113,7 +112,7 @@ def mostrar(fig):
         template="simple_white",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(color=texto, size=13),
+        font=dict(family="Georgia, 'Times New Roman', serif", color=texto, size=13),
         margin=dict(l=10, r=10, t=10, b=10),
     )
     fig.update_xaxes(linecolor=texto)
@@ -174,6 +173,8 @@ with rodape:
     sexos = filtro(f3, "Sexo", "sexo")
     cores = filtro(f4, "Raça/Cor", "cor", ORDEM_COR)
     modo = st.radio("Gráficos de candidaturas", ["Quantidade", "Percentual"], horizontal=True)
+    st.caption("Fonte: microdados públicos do TSE (BA, GO, PA, PR e SP). "
+               "O título de eleitor é armazenado apenas como hash anônimo.")
 
 cand = candidaturas[
     candidaturas["ano"].isin(anos)
@@ -191,10 +192,7 @@ with corpo:
     st.markdown(ESTILO, unsafe_allow_html=True)
     st.markdown(
         '<div class="cabecalho">'
-        '<div class="tipo">TSE · Eleições municipais de 2020 e 2024</div>'
         '<div class="titulo">Mudança de autodeclaração racial</div>'
-        '<div class="fonte">Fonte: microdados públicos do TSE (BA, GO, PA, PR e SP). '
-        'O título de eleitor é armazenado apenas como hash anônimo.</div>'
         '</div>',
         unsafe_allow_html=True,
     )
