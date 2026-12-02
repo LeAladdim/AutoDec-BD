@@ -16,8 +16,27 @@ st.set_page_config(page_title="Mudança de autodeclaração racial", layout="wid
 
 ORDEM_COR = ["Branca", "Preta", "Parda", "Amarela", "Indígena"]
 COR_SEXO = {"FEMININO": "#B03A2E", "MASCULINO": "#2C3E50"}
+COR_SEXO_ESCURO = {"FEMININO": "#E07A6A", "MASCULINO": "#8FB3D9"}
 COR_BARRA = "#2C3E50"
+COR_BARRA_ESCURO = "#8FB3D9"
 MIN_CANDIDATOS = 30
+
+ESTILO = """
+<style>
+.cabecalho { border-bottom: 2px solid currentColor; padding-bottom: 0.7rem; margin-bottom: 1.2rem; }
+.cabecalho .tipo { font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.65; }
+.cabecalho .titulo { font-family: Georgia, "Times New Roman", serif; font-weight: 700;
+                     font-size: 2.1rem; line-height: 1.2; margin: 0.25rem 0 0.45rem 0; }
+.cabecalho .fonte { font-size: 0.85rem; opacity: 0.7; }
+.indicadores { display: flex; flex-wrap: wrap; border-bottom: 1px solid rgba(128,128,128,0.5);
+               margin-bottom: 1rem; }
+.indicador { flex: 1; min-width: 150px; padding: 0.4rem 1rem 0.8rem 1rem;
+             border-left: 1px solid rgba(128,128,128,0.4); }
+.indicador:first-child { border-left: none; padding-left: 0; }
+.indicador .rotulo { font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; }
+.indicador .valor { font-family: Georgia, "Times New Roman", serif; font-size: 1.9rem; font-weight: 700; }
+</style>
+"""
 
 
 def pegar_url_banco():
@@ -67,6 +86,11 @@ def formatar_num(valor):
     return f"{valor:,}".replace(",", ".")
 
 
+def indicador(rotulo, valor, dica=""):
+    return (f'<div class="indicador" title="{dica}">'
+            f'<div class="rotulo">{rotulo}</div><div class="valor">{valor}</div></div>')
+
+
 def filtro(local, rotulo, coluna, ordem=None):
     opcoes = sorted(candidaturas[coluna].unique())
     if ordem:
@@ -74,22 +98,33 @@ def filtro(local, rotulo, coluna, ordem=None):
     return local.multiselect(rotulo, opcoes, default=opcoes, wrap=True)
 
 
+def tema_escuro():
+    try:
+        return st.context.theme.type == "dark"
+    except Exception:
+        return False
+
+
 def mostrar(fig):
+    escuro = tema_escuro()
+    texto = "#E6E6E6" if escuro else "#222222"
+    grade = "#444444" if escuro else "#CCCCCC"
     fig.update_layout(
         template="simple_white",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(color="#222222", size=13),
+        font=dict(color=texto, size=13),
         margin=dict(l=10, r=10, t=10, b=10),
     )
-    fig.update_xaxes(linecolor="#222222")
-    fig.update_yaxes(linecolor="#222222", gridcolor="#CCCCCC")
+    fig.update_xaxes(linecolor=texto)
+    fig.update_yaxes(linecolor=texto, gridcolor=grade)
     st.plotly_chart(fig, theme=None)
 
 
 def barras(dados, x, ordem_x=None):
+    cores = COR_SEXO_ESCURO if tema_escuro() else COR_SEXO
     fig = px.bar(dados, x=x, y="candidaturas", color="sexo",
-                 color_discrete_map=COR_SEXO,
+                 color_discrete_map=cores,
                  category_orders={x: ordem_x} if ordem_x else None)
     if modo == "Percentual":
         fig.update_layout(barnorm="percent")
@@ -100,7 +135,8 @@ def barras(dados, x, ordem_x=None):
 def mapa_calor(dados):
     matriz = pd.crosstab(dados["cor_2020"], dados["cor_2024"])
     matriz = matriz.reindex(index=ORDEM_COR, columns=ORDEM_COR, fill_value=0)
-    return px.imshow(matriz, text_auto=True, color_continuous_scale="Greys",
+    escala = "Greys_r" if tema_escuro() else "Greys"
+    return px.imshow(matriz, text_auto=True, color_continuous_scale=escala,
                      labels={"x": "Cor em 2024", "y": "Cor em 2020", "color": "Candidatos"})
 
 
@@ -117,8 +153,9 @@ def tabela_trocas(dados):
 
 def barras_taxa(dados, x):
     taxa = dados.groupby(x)["mudou"].mean().reset_index(name="taxa")
+    cor = COR_BARRA_ESCURO if tema_escuro() else COR_BARRA
     fig = px.bar(taxa, x=x, y="taxa", text_auto=".1%",
-                 color_discrete_sequence=[COR_BARRA], labels={"taxa": "% que mudou"})
+                 color_discrete_sequence=[cor], labels={"taxa": "% que mudou"})
     fig.update_yaxes(tickformat=".0%")
     return fig
 
@@ -151,23 +188,29 @@ trans = transicoes[
 ]
 
 with corpo:
-    st.title("Mudança de autodeclaração racial (2020 e 2024)")
-    st.caption("Fonte: microdados públicos do TSE (BA, GO, PA, PR e SP). "
-               "O título de eleitor é armazenado apenas como hash anônimo.")
+    st.markdown(ESTILO, unsafe_allow_html=True)
+    st.markdown(
+        '<div class="cabecalho">'
+        '<div class="tipo">TSE · Eleições municipais de 2020 e 2024</div>'
+        '<div class="titulo">Mudança de autodeclaração racial</div>'
+        '<div class="fonte">Fonte: microdados públicos do TSE (BA, GO, PA, PR e SP). '
+        'O título de eleitor é armazenado apenas como hash anônimo.</div>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
 
     if cand.empty:
         st.warning("Nenhum registro com esses filtros. Amplie a seleção nos filtros ao final da página.")
         st.stop()
 
-    col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Candidaturas", formatar_num(len(cand)))
-    col2.metric("% de mulheres", formatar_pct((cand["sexo"] == "FEMININO").mean()))
-    col3.metric("% de pretas e pardas", formatar_pct(cand["cor"].isin(["Preta", "Parda"]).mean()))
-    if trans.empty:
-        col4.metric("% que mudou de cor", "-")
-    else:
-        col4.metric("% que mudou de cor", formatar_pct(trans["mudou"].mean()),
-                    help="Considera só candidatos presentes nas duas eleições.")
+    mudou = "-" if trans.empty else formatar_pct(trans["mudou"].mean())
+    indicadores = [
+        indicador("Candidaturas", formatar_num(len(cand))),
+        indicador("% de mulheres", formatar_pct((cand["sexo"] == "FEMININO").mean())),
+        indicador("% de pretas e pardas", formatar_pct(cand["cor"].isin(["Preta", "Parda"]).mean())),
+        indicador("% que mudou de cor", mudou, "Considera só candidatos presentes nas duas eleições."),
+    ]
+    st.markdown('<div class="indicadores">' + "".join(indicadores) + "</div>", unsafe_allow_html=True)
 
     aba_geral, aba_mudanca, aba_estado = st.tabs(["Visão geral", "Mudança de cor", "Por estado"])
 
